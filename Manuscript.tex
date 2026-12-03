@@ -1,0 +1,258 @@
+\documentclass[pdflatex,sn-basic]{sn-jnl}
+\usepackage{graphicx,booktabs,amsmath,amssymb,amsthm,bookmark}
+\setcounter{tocdepth}{2}
+\raggedbottom
+\theoremstyle{thmstyleone}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prb}{\mathbb{P}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+
+\begin{document}
+\title[Auditing Feature Interaction Graphs]{When Do Attribution Graphs Recover Model Interactions? A Held-Out Audit for Feature Modules}
+\author*[1]{\fnm{Ehsan} \sur{Moradi}}\email{e.moradi@ucalgary.ca}
+\affil[1]{\orgdiv{Department of Computer Science}, \orgname{University of Calgary}, \orgaddress{\city{Calgary}, \state{Alberta}, \country{Canada}}}
+
+\abstract{Features that receive similar prediction attributions need not interact in the model. We show that an additive model and an interacting model can produce identical distributions of exact local Shapley attributions. When the background and evaluation inputs share a product distribution, the covariance of two attributions equals a weighted sum of the functional analysis of variance components containing both features. This identity identifies when the population graph recovers the model's additive blocks. We then audit candidate edges by measuring how often four model predictions exhibit a material departure from additivity. Simultaneous lower confidence bounds quantify the evidence under a specified distribution of admissible queries. In 288 synthetic runs, an exhaustive audit recovered every planted edge in the strong pairwise and third-order designs and certified no edges in the additive controls. It missed all planted rare interactions at the chosen thresholds. At a ten-percent query budget, increasing within-block correlation from zero to 0.9 reduced mean pairwise recall for covariance screening from 0.97 to 0.16. In four regression tasks and a 64-feature neural classifier, the audit also exposed where the input representation limits inference. In Bike Sharing, no admissible probe could vary hour and workday status independently at a fixed calendar. Changing the calendar fields together yielded a material interaction with hour in all three fits.}
+\keywords{Explainable artificial intelligence, feature interactions, attribution graphs, Shapley values, functional ANOVA, model auditing}
+\maketitle
+
+\section{Introduction}
+
+Local feature attributions distribute a prediction among input variables \citep{lundberg2017,lundberg2020}. Across many predictions, the resulting attribution matrix can reveal groups of features whose contributions tend to rise and fall together. Modules of Influence (MoI) uses an affinity graph over the columns of this matrix and then applies community detection \citep{moradi2025}. A group extracted from this graph describes how the explainer distributes credit. Its meaning changes considerably if the analyst interprets it as a group of variables that the model uses non-additively. For example, in a linear model of concrete strength, two ingredients can receive similar credits because their quantities covary across mixtures. The prediction can still be a sum of separate ingredient effects.
+
+We ask when a graph of attribution associations recovers the interaction structure of a fixed tabular predictor. We first give an example in which an additive and an interacting model yield the same attribution distribution. We then derive a positive result for independent inputs. With a matched product reference, the off-diagonal Shapley covariance gives the variance of all functional analysis of variance (ANOVA) terms containing the two features, with a weight that decreases with interaction order. This provides an explicit target for the attribution graph. Dependence among the inputs breaks the orthogonality used in the derivation.
+
+The second part of the paper studies what can be confirmed when the analyst can query the fitted predictor. For each candidate pair, we sample four model inputs that share a context and vary the two features over a rectangle. We count how often the resulting mixed difference exceeds a threshold. The analyst can restrict the query set using a rule fixed before confirmation and report how often the rule admits a rectangle. The resulting confidence bound applies to the frequency of material interactions under that query rule. It also supports a graph-level statement about the connected components formed by the certified edges.
+
+We separate two sources of missed edges in the evaluation: candidate screening under a query budget and insufficient evidence during confirmation. This matters because an attribution graph may suggest a manageable set of pairs, yet omit interactions precisely where input dependence is strong. The experiments include additive controls, pairwise and higher-order interactions, a rare-interaction setting, and audits of fitted predictors on public tabular datasets.
+
+\section{Related work}\label{sec:related}
+
+Shapley values distribute coalition values among features \citep{lundberg2017}. The coalition distribution determines what is meant by a missing feature, and marginal and conditional games can give different credit when features are dependent \citep{janzing2020,fumagalli2025}. \citet{nohara2022} use covariance between local Shapley values to identify candidates for feature packing. A large covariance makes two sets of credits natural candidates for joint display. Whether it also identifies a term of the model that depends jointly on the features is a separate question. \citet{konig2025} distinguish interactions and dependence in predictive importance. Here we characterize the population edge in a graph of local credits and examine what model queries can establish when dependence makes that edge ambiguous.
+
+\citet{hooker2004} recover additive structure in black-box functions using functional ANOVA and variable interaction networks. ArchDetect uses finite differences to identify interactions relative to inputs and references \citep{tsang2020}. iShap uses statistically screened interaction edges and connected components to restrict a search for a succinct explanation of an individual prediction \citep{xu2025}. Mixed differences and connected components already have these established uses. Here the target is the held-out frequency of a material mixed difference for a fixed model and an explicit population of queries. The audit can use a cohort-level attribution graph to choose pairs, or spend part of its query budget directly screening the pairs. It records coverage when restrictions on admissible inputs prevent a reliable assessment.
+
+Diamond uses model-X knockoffs and an augmented fitted model to control the false discovery rate of non-additive interaction discoveries \citep{chen2025}. Our probability statement concerns simultaneous lower bounds for exceedance probabilities under a fixed model-query distribution. It follows from independent Monte Carlo draws at each pair and applies conditional on that distribution. Concerns about predictions away from the observed support also motivate accumulated local effects \citep{apley2020}. We expose the corresponding trade-off for pairwise queries by reporting admission rates alongside edge decisions.
+
+\section{What an attribution graph measures}\label{sec:theory}
+
+Let $N=\{1,\ldots,d\}$ and $f$ be a fixed scalar predictor. Write $\phi_i(x)$ for the local Shapley attribution of feature $i$ in the marginal game
+\begin{equation}\label{eq:game}
+v_x(S)=\E_{Z\sim\mu}\big[f(x_S,Z_{-S})\big], \qquad S\subseteq N.
+\end{equation}
+Here $\mu$ specifies the background distribution. The evaluation distribution specifies where the attribution vectors $\phi(X)$ are observed. A MoI graph can weight its edges by a similarity of the signed or absolute attribution columns. We study signed covariance because it has a direct variance interpretation under a product law.
+
+\begin{proposition}[Attribution-only non-identifiability]\label{prop:nonident}
+The joint law of the exact marginal Shapley attributions can be identical for an additive model and a model with a genuine interaction, even when both use the same product background.
+\end{proposition}
+\begin{proof}
+Take the background to be a pair of independent uniform signs in $\{-1,1\}$. In the first model let $f_A(x)=x_1+x_2$ and evaluate at $(X_1,X_2)=(Z,Z)$ for a uniform sign $Z$. The attributions are $(Z,Z)$. In the second model let $f_B(x)=2x_1x_2$ and evaluate at two independent uniform signs. The singleton coalition values are zero and the attributions are $(X_1X_2,X_1X_2)$. Since $X_1X_2$ is a uniform sign, these vectors have the same law. The first mixed difference vanishes identically and the second is nonzero on a rectangle with both coordinates changed.
+\end{proof}
+
+The two examples have different covariate laws, so a reader who also sees the inputs can distinguish their sampling designs. A stronger ambiguity arises when observed inputs occupy only part of the product space. Let the background be uniform on $\{1,2,3,4\}^2$ and evaluate both models at $(Z,Z)$ with $Z$ uniform on the four levels. Define $u=(1,-1,0,0)$ and $v=(0,0,1,-1)$ as functions of a level. To any additive model $g$, add $h(x)=\gamma u(x_1)v(x_2)$ for $\gamma\ne0$. Both factors are centered, so their product contributes $h(x)/2$ to each attribution. On the observed diagonal $h=0$. Consequently the covariates, predictions, baseline, and both marginal attributions agree pointwise for $g$ and $g+h$. Yet the mixed difference of $h$ using levels $(1,2)$ for the first feature and $(3,4)$ for the second is $4\gamma$. Identifying that interaction requires information about model behavior outside the observed support.
+
+\begin{theorem}[Covariance under a matched product law]\label{thm:cov}
+Let $X\sim\mu=\bigotimes_{k\in N}\mu_k$, let $f\in L^2(\mu)$, and use $\mu$ in \eqref{eq:game}. Let $f_S$ be the orthogonal functional ANOVA component on $S$, with $\sigma_S^2=\E[f_S(X_S)^2]$ for nonempty $S$. For $i\ne j$,
+\begin{equation}\label{eq:cov}
+\Cov\big(\phi_i(X),\phi_j(X)\big)
+=\sum_{S\supseteq\{i,j\}}\frac{\sigma_S^2}{|S|^2}.
+\end{equation}
+In particular, covariance is positive precisely when some nonzero ANOVA term contains both $i$ and $j$.
+\end{theorem}
+\begin{proof}
+Each $f_T$ has mean zero along any argument in $T$. Integrating missing coordinates in \eqref{eq:game} leaves exactly $f_\varnothing+\sum_{T\subseteq S,\,T\ne\varnothing}f_T(x_T)$. The Shapley value splits each term evenly among the members of $T$: in a uniformly random feature order the term enters when its last member arrives. Thus $\phi_i(x)=\sum_{T\ni i}f_T(x_T)/|T|$. The covariance of the two sums retains only common terms by orthogonality, which gives \eqref{eq:cov}.
+\end{proof}
+
+The ANOVA expansion of the marginal game follows the established correspondence between Shapley values and functional ANOVA \citep{owen2013,herren2022,fumagalli2025}. Taking the covariance in that expansion gives Eq.~\eqref{eq:cov} and the graph interpretation above. All its terms are nonnegative, regardless of the direction of a local effect. Even under independence, magnitude cosine has a different behavior. For two independent features with nonzero absolute main effects, its population numerator is a product of positive means, so there can be a positive affinity in a purely additive model. Under dependent evaluation inputs, the covariance can likewise be nonzero for additive $f$. In the linear case with centered product background it is $\beta_i\beta_j\Cov(X_i,X_j)$.
+
+There is also a direct link to model queries. Draw $a,a'$ independently from $\mu_i$, $b,b'$ independently from $\mu_j$, and $c$ from the joint law of the remaining features. Define
+\begin{equation}\label{eq:delta}
+D_{ij}=f(a,b,c)-f(a',b,c)-f(a,b',c)+f(a',b',c).
+\end{equation}
+Under a product law $\E[D_{ij}^2]/4$ equals the sum $\sum_{S\supseteq\{i,j\}}\sigma_S^2$, the pair's superset importance \citep{owen2013,borgonovo2022}. One way to see the factor of four is to apply the difference separately along each coordinate to the centered ANOVA terms. The squared norm doubles along each coordinate, and transformed terms remain orthogonal. For a model with interactions of order at most two, the covariance in \eqref{eq:cov} is one quarter of this superset importance. In general, the ratio of covariance to nonzero superset importance lies between $1/d^2$ and $1/4$. Thus even in the favorable product setting, weak covariances may reflect dilution of higher-order terms.
+
+Under the assumptions of Theorem~\ref{thm:cov}, the connected components of the population graph of positive covariances form the finest partition over which $f$ decomposes additively, up to equality $\mu$-almost surely. Every nonzero term lies wholly inside a component because it contributes an edge between each of its pairs. Any partition supporting an additive decomposition by blocks must contain every such term within a block by uniqueness of the ANOVA decomposition. This argument recovers blocks of variables that can be grouped together. Several hypergraphs of higher-order terms can give the same pairwise edge support.
+
+\section{A held-out audit of graph edges}\label{sec:audit}
+
+\subsection{Candidate selection and query design}
+
+We fix the model before constructing the audit. On discovery data, an analyst can rank all pairs by an attribution affinity, an interaction explainer or a pilot run of the four-prediction contrast. A budget determines which pairs to query. A full audit confirms every pair, providing a reference for the edges missed by screening. The confirmation queries are drawn independently of the data and randomness used to choose the pair ranking, conditional on the fixed audit inputs and policy. Candidate selection uses neither the confirmation predictions nor their summaries.
+
+The confirmation distribution $Q_{ij}$ specifies the joint distribution of the context $c$ and the two values for each feature. The general audit permits dependence inside a draw. For real-data experiments we sample the context from an audit row and each of $a,a',b,b'$ independently from its feature's empirical marginal on the audit split, with replacement. We optionally require that all four corners satisfy a prespecified admissibility rule $A_{ij}$. The ungated audit takes $A_{ij}=1$. Given a material effect threshold $\tau>0$ and a prevalence threshold $p_0$, the targets are
+\begin{equation}\label{eq:target}
+q_{ij}=\Prb_{Q_{ij}}(A_{ij}=1),\qquad
+p_{ij}=\Prb_{Q_{ij}}(|D_{ij}|>\tau\mid A_{ij}=1).
+\end{equation}
+We report $q_{ij}$ separately from $p_{ij}$ because a high conditional rate may describe a small part of the proposed query space. If no draws qualify, the audit leaves the edge unresolved. The absolute difference detects changes in either direction and avoids sign cancellation across contexts. A signed mean is a different target and can vanish even for a large interaction.
+
+\subsection{Simultaneous evidence and modules}
+
+For each candidate pair, record the number $n_{ij}$ of admitted draws and the number $k_{ij}$ among them with $|D_{ij}|>\tau$. Conditional on $n_{ij}$ and the fixed audit distribution, $k_{ij}$ is binomial with probability $p_{ij}$. For a fixed family of $M$ comparisons, use the one-sided Clopper--Pearson bound \citep{clopper1934},
+\begin{equation}\label{eq:lower}
+L_{ij}=\begin{cases}
+0,& k_{ij}=0,\\
+\operatorname{Beta}^{-1}(\alpha/M;k_{ij},n_{ij}-k_{ij}+1),& k_{ij}>0.
+\end{cases}
+\end{equation}
+Certify an edge when $L_{ij}>p_0$. Each pair bound has failure probability at most $\alpha/M$ conditional on the fixed policy. The union bound therefore gives probability at least $1-\alpha$ that every certified edge has $p_{ij}>p_0$. Probe samples may be shared across pairs, as the argument uses no cross-pair independence. We set $M=\binom{d}{2}$ even when screening selects a smaller family so the full and screened graphs use the same decision for a given pair. Each threshold, gate and fit is reported as its own audit. A joint claim over these choices would require a larger family or separate confirmation.
+
+We define an audited module as a connected component of the certified graph and retain isolated vertices. On the simultaneous coverage event, each certified component is contained within a component of the population graph defined by $p_{ij}>p_0$ with $q_{ij}>0$. This follows because any certified path is a path in the population graph. Screening, low admission, or a small probability of an effect can split a population component. The partition therefore reports groups joined by supported paths. A singleton can indicate that its relationships remain unresolved. For a model with $d$ features, $B$ candidates and $m$ probes per pair, confirmation uses at most $4mB$ scalar predictions. Dense affinity screening can still cost $O(nd^2)$ for $n$ explanation rows and a pilot queries all pairs. We report query counts separately from elapsed time.
+
+\section{Evaluation design}\label{sec:design}
+
+\subsection{Synthetic models with known interaction structure}
+
+We generate 30 features in six Gaussian blocks of five. Within each block the correlation is $\rho\in\{0,0.5,0.9\}$ and different blocks are independent. In each of 24 seeds we randomize the dependence blocks and interaction modules independently. There are four model designs. Every design contains 30 signed linear terms with absolute coefficients uniformly drawn in $[0.4,1.4]$. The additive control contains these terms alone. The pairwise design adds three adjacent products along each of five four-feature chains. The third-order design uses two overlapping triple products on each of the same five groups. The rare design replaces each factor in these triple products with $\mathbb{1}\{x>1.28155\}-0.1$. Each nonlinear term has a random sign and coefficient magnitude in $[0.75,1.25]$. Ten features occur only as main effects. The structural edge set contains every pair that occurs within a planted product. Thus the pairwise design has 15 edges and the third-order designs have 25. Module labels come from connected components of this structural graph.
+
+For each seed and setting we compute exact local marginal Shapley values on 800 discovery rows, using independent standard normal marginals as the background. The product terms split equally among their variables. We also calculate the exact pairwise Shapley interaction values for this game, using the off-diagonal convention of \citet{lundberg2020}. This is an especially strong comparator because the synthetic game is known exactly. We use 512 fresh rectangle draws per confirmed pair with independent standard normal replacements, simulated contexts from the corresponding Gaussian blocks, and no gate. We compute the contrasts analytically and check them against direct model evaluation on every pair for 16 draws from the first seed in each setting. We set $\tau$ to 0.10 times the discovery standard deviation of the model prediction and use $\alpha=0.05$ and $p_0=0.02$.
+
+\subsection{Baselines and budget}
+
+We rank pairs by absolute input correlation, cosine similarity of absolute attributions, absolute covariance of signed attributions, mean absolute Shapley interaction values, or a uniformly random order. A query pilot proposes pairs using 24 rectangle draws per pair in simulation and 48 on the real data. Its ranking is based on the count of threshold exceedances divided by the number of admitted probes, with five extra denominator counts on the real datasets to reduce the influence of sparsely admitted pairs. The pilot uses different draws than confirmation and, on the real data, queries discovery rows only.
+
+We also adapt the coalition screen in Appendix C of \citet{xu2025} to the same global ranking task. For each randomly chosen discovery anchor, we evaluate 256 independently sampled coalitions at background draws. We compute the absolute standardized four-cell contrast for each pair based on its inclusion indicators, using separate variance estimates in the four cells. We average these scores across anchors. This comparison uses the local interaction statistic from iShap. The original iShap partition search and its local explanation objective are outside this benchmark.
+
+We reserve the same prediction allowance for both query-based screens (the coalition screen uses only complete 256-query batches) and deduct that cost before selecting the number of pairs that get the full confirmation allotment. Budget fractions of 5\%, 10\%, 20\%, and 50\% are rounded up to complete pair allotments. At this scale, a nominal 5\% budget can leave no confirmation capacity after the pilot. Attribution computation is outside the model-query budget. In particular, computing TreeSHAP interactions can cost more than generating ordinary attributions.
+
+For synthetic models we assess recovery of planted edges and compare connected components to the planted partition using the adjusted Rand index (ARI) and the $F_1$ score on co-assigned feature pairs. All-singleton predictions against all-singleton truth receive $F_1=1$. We include an attribution-only MoI variant with magnitude cosine, a mutual 10-nearest-neighbor graph, symmetric degree normalization and Louvain community detection \citep{blondel2008,moradi2025}. This is a fixed reconstruction of the graph recipe and uses Louvain in place of the example's Leiden default. Each reported synthetic mean uses 24 independent seed replicates per design and correlation level. The same seeds support paired comparisons across screens. Confidence intervals in the screening table are descriptive 95\% $t$ intervals across seeds, separate from the formal confidence bounds for audited edges.
+
+\subsection{Held-out audits of fitted predictors}
+
+We train gradient-boosted tree regressors \citep{xgb2016} on Concrete Compressive Strength (1,030 rows and 8 features) \citep{concrete}, Airfoil Self-Noise (1,503 and 5) \citep{airfoil}, Appliances Energy Prediction (19,735 and 25 after filtering) \citep{appliances}, and the hourly Bike Sharing data (17,379 and 11 after filtering) \citep{bike}. We hold out entire concrete mixtures based on their seven ingredient quantities and entire airfoil configurations based on angle, chord length and free-stream velocity. We split the two time series in chronological order and omit the timestamp and the two random columns in Appliances. For Bike Sharing, we omit the date, row index, season, and both components of the target count. Calendar variables available at prediction time remain. The first split reserves approximately 60\% for training and the remainder is divided evenly into discovery and audit data, by group for the grouped splits. The grouped splits and model training use seeds 11, 22 and 33. The chronology is fixed across seeds. Boosters use 250 trees of depth four, learning rate 0.05, an 85\% row subsample and a 90\% column subsample. We measure $R^2$ on audit rows to characterize the model being explained.
+
+We rank pairs using built-in TreeSHAP values and interactions from at most 512 discovery rows. The evaluated TreeSHAP game uses tree-path coverage. The product-law identity does not govern these real-data attributions. For confirmation we draw 1,024 rectangles per pair. The gated audit accepts a rectangle when every corner lies within a prescribed Euclidean distance of a training row after scaling feature coordinates by their training standard deviations. We set the distance cutoff to the 90th percentile of the discovery rows' nearest-training-row distances. For Bike Sharing we also examine a stricter gate that requires each corner to respect the dataset's working-day rule. A date is a working day if it is neither a weekend day nor a holiday. Repeated levels are included as draws under all three policies. We record how many admitted rectangles actually vary both coordinates. We report the decision at $\tau=0.10$ of the discovery prediction standard deviation, with sensitivity at 0.05 and 0.20. The real datasets have no labels for functional edges. Screened audits are measured by how many edges they retain from the full audit under the same gate, model and thresholds.
+
+\subsection{A classifier with 64 features}
+
+We used the 1,797 digit images distributed with scikit-learn, the test portion of the UCI Optical Recognition of Handwritten Digits dataset \citep{digits}. We divided this subset into stratified training, discovery and audit sets of 1,078, 359 and 360 images for each seed. These are image-level splits within the distributed subset. We divided the 64 pixel-block intensities by 16 and trained a ten-class network with one hidden layer of 64 rectified linear units, L-BFGS and an $L_2$ penalty of 0.1. The scalar response was the predicted probability of digit eight. A fixed random sample of 96 of the 2,016 pixel pairs was drawn uniformly without replacement, independently of the images and training, and shared across fits. Each pair received 1,024 probes. We used the same distance gate, discovery-scaled threshold and prevalence rule as for the regressors, with the correction over all 2,016 pairs.
+
+\subsection{Analysis and writing assistance}\label{sec:assistance}
+
+OpenAI Codex assisted with study design, experiment code, execution, and drafting. The mathematical arguments, scripts and per-run outputs are included for review.
+
+\section{Results}\label{sec:results}
+
+\subsection{Known structure and rare interactions}
+
+The full audit certified no edges in the 72 additive runs, including those at $\rho=0.9$. It recovered all 15 planted pairwise edges and all 25 planted third-order edges in every corresponding run. Both audited partitions matched the structural partition exactly in those settings. The magnitude-cosine MoI variant merged features in the additive controls and gave low co-assignment scores for the interacting designs. Positive affinity between magnitudes and the forced neighbor search both contribute to this behavior. These experiments target functional interaction blocks, so the low scores do not rule out using MoI for descriptive attribution grouping.
+
+\begin{table}[tb]
+\caption{Recovery of known structural edges and modules. Means over 24 runs per row. The audited graph had no false structural edges in any run. Its pairwise co-assignment $F_1$ was 1.00 in the additive, pairwise, and third-order settings and 0.00 in the rare setting.}\label{tab:recovery}
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Design & $\rho$ & True edges & Audited edges & Audit ARI & MoI ARI & MoI $F_1$ \\\midrule
+% BEGIN synthetic
+Additive & 0.0 & 0 & 0.00 & 1.00 & 0.00 & 0.00 \\
+ & 0.5 & 0 & 0.00 & 1.00 & 0.00 & 0.00 \\
+ & 0.9 & 0 & 0.00 & 1.00 & 0.00 & 0.00 \\
+Pairwise & 0.0 & 15 & 15.00 & 1.00 & 0.15 & 0.23 \\
+ & 0.5 & 15 & 15.00 & 1.00 & 0.11 & 0.20 \\
+ & 0.9 & 15 & 15.00 & 1.00 & 0.02 & 0.12 \\
+Third order & 0.0 & 25 & 25.00 & 1.00 & 0.10 & 0.20 \\
+ & 0.5 & 25 & 25.00 & 1.00 & 0.09 & 0.19 \\
+ & 0.9 & 25 & 25.00 & 1.00 & 0.05 & 0.14 \\
+Rare third order & 0.0 & 25 & 0.00 & 0.00 & 0.00 & 0.10 \\
+ & 0.5 & 25 & 0.00 & 0.00 & 0.00 & 0.10 \\
+ & 0.9 & 25 & 0.00 & 0.00 & 0.00 & 0.11 \\
+% END synthetic
+\bottomrule
+\end{tabular}
+\end{table}
+
+The audit found none of the 25 structurally present edges in the rare-interaction setting at the chosen thresholds and budget. Even the exact interaction explainer included all of those edges in its 10\% candidate budget. The loss occurred during confirmation, where a material event has to occur frequently enough for the lower bound to cross $p_0$. This is a limit of what the audit targets. The experiment deliberately asks both about exact structural edges and about interactions large and frequent enough to certify. In applications, a rare critical behavior may motivate a query policy that samples its context deliberately.
+
+\subsection{What a smaller audit leaves out}
+
+At the 10\% query budget, attribution covariance retained nearly all planted pairwise edges with independent evaluation inputs and approximately four-fifths of the third-order edges (Table~\ref{tab:screen}). At $\rho=0.9$, the same screen retained only about one-sixth and one-fifth, respectively. Magnitude cosine was close to the random screen at high dependence. The query pilot recovered all 15 pairwise edges and 23 of 25 third-order edges at that budget in the displayed settings. Once the pilot's cost was deducted, at most 23 pairs could proceed to confirmation, which capped third-order recall at 0.92. The coalition screen retained about 0.79 of pairwise edges and 0.31 of third-order edges at $\rho=0.9$ under the same budget. Exact synthetic Shapley interaction scores recovered all 25 third-order edges. The query pilot can be applied when access is limited to model predictions, and its cost matters at the smallest budgets (Fig.~\ref{fig:budgets}).
+
+\begin{table}[tb]
+\caption{Structural edge recall after confirmation at a nominal 10\% query budget. Values are means with descriptive 95\% $t$ interval half-widths across 24 seeds. The query pilot uses part of the same budget to screen all pairs.}\label{tab:screen}
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Pairwise} & \multicolumn{2}{c}{Third order} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Screen & $\rho=0$ & $\rho=0.9$ & $\rho=0$ & $\rho=0.9$ \\\midrule
+% BEGIN screen
+Input correlation & $0.10\pm0.03$ & $0.12\pm0.04$ & $0.10\pm0.02$ & $0.10\pm0.03$ \\
+Magnitude cosine & $0.04\pm0.02$ & $0.10\pm0.04$ & $0.05\pm0.02$ & $0.10\pm0.03$ \\
+SHAP covariance & $0.97\pm0.02$ & $0.16\pm0.05$ & $0.80\pm0.03$ & $0.20\pm0.04$ \\
+SHAP interactions & 1.00 & 1.00 & 1.00 & 1.00 \\
+Query pilot & 1.00 & 1.00 & 0.92 & 0.92 \\
+Coalition screen & $0.80\pm0.04$ & $0.79\pm0.04$ & $0.27\pm0.03$ & $0.31\pm0.03$ \\
+Random & $0.10\pm0.04$ & $0.10\pm0.04$ & $0.10\pm0.02$ & $0.10\pm0.02$ \\
+% END screen
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tb]
+\centering\includegraphics[width=.98\textwidth]{recall-budget.pdf}
+\caption{Fraction of true edges retained after screening and confirmation. The prevalence and effect thresholds are fixed across budget settings. The budget counts rectangle draws and includes the pilot's screening cost.}\label{fig:budgets}
+\end{figure}
+
+\subsection{Admissibility on public datasets}
+
+Table~\ref{tab:real} reports the effects of restricting queries to corners close to training data. For Concrete, median pair admission ranged from 0.21 to 0.42. The ungated audit certified 20--21 pairs out of 28 and the gated audit certified 9--14. Airfoil retained 8--10 edges out of 10 after gating. Across the three held-out time-series fits of Appliances, median admission was 0.07--0.08 and 67--76 pairs had fewer than 50 admitted proposals. The gate lowered the number of certified pairs from 115--145 to 42--63. These counts compare different query distributions and effective sample sizes. An ungated edge absent from the gated graph can arise either because the material effect rate changed or because there were too few eligible rectangles to certify it. For example, doubling $\tau$ from 0.10 to 0.20 prediction standard deviations reduced the gated counts to 6--8 for Concrete and 14--23 for Appliances.
+
+Bike Sharing provides a contrasting time-series result. Its test $R^2$ ranged from 0.71 to 0.72, and the gate retained 5--7 certified pairs per fit, compared with 9--10 without the gate. In the first fit, 391 of 1,024 proposed hour--temperature rectangles were admitted and 101 exceeded the materiality threshold. The simultaneous lower bound for a material change on an admitted rectangle was 0.193. For working-day status and perceived temperature, the bound was 0.076 without the gate and 0.014 with it, just below the decision threshold of 0.02. This difference describes the model under the two query rules.
+
+The calendar rule shows a stronger failure of the distance gate. The distance gate certified the hour--working-day edge in all three fits. In the first fit it admitted 328 rectangles, including 56 that varied both fields. Adding the calendar rule admitted 189 rectangles, all with at least one repeated level, and the edge was left uncertified. Working-day status is determined by the fixed weekday and holiday values. We therefore ran an exploratory paired comparison with fresh draws on the same held-out rows. Both contrasts used identical row draws, the distance and calendar rules, and counted repeated levels in the denominator. One contrast varied workday alone. The other moved year, month, weekday, holiday and workday together, drawing each calendar tuple from a single observed row. We used $M=56$ to allow for the 55 coordinate pairs and this additional contrast. For seeds 11, 22 and 33, the single-field contrast again had zero admitted rectangles that changed both hour and workday. For the calendar block, 331, 335 and 340 of 1,024 proposals were admitted, with 100, 100 and 114 material responses. Their lower bounds were 0.227, 0.224 and 0.258. The evidence concerns the joint calendar change. It cannot attribute the response to workday status alone.
+
+The models explained on Concrete and Airfoil had positive held-out $R^2$ between 0.84 and 0.90. The Appliances models performed poorly on the final chronological split, with negative $R^2$ in every fit. We include those audits as a support and model-quality stress test. The edge evidence concerns the behavior of the fitted predictors, including poorly performing predictors. It gives no independent evidence that the same interactions govern the measured outcome. At the 20\% audit budget, TreeSHAP interaction screening recovered all of the full gated audit's certified Bike Sharing edges in each fit. In Concrete, it retained six edges in each fit, compared with nine to fourteen across the corresponding full audits.
+
+\begin{table}[tb]
+\caption{Held-out audits at $\tau=0.10$ times the discovery prediction standard deviation. Coverage is the median fraction of admitted rectangles across all pairs. Low counts pairs with fewer than 50 admitted draws of 1,024. U/G lists full-audit certified counts with the gate off and on. The last four columns count gated edges recovered by each screen within the 20\% budget.}\label{tab:real}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}\toprule
+ & & & & & & & \multicolumn{4}{c}{Recovered edges}\\
+\cmidrule(l){8-11}
+Data & Seed & $R^2$ & Pairs & Coverage & Low & U/G & Cov. & SHAP int. & Pilot & Coal. \\\midrule
+% BEGIN real
+Concrete & 11 & 0.86 & 28 & 0.22 & 0 & 20/11 & 4 & 6 & 4 & 2 \\
+ & 22 & 0.90 & 28 & 0.42 & 0 & 21/14 & 5 & 6 & 4 & 3 \\
+ & 33 & 0.85 & 28 & 0.21 & 0 & 21/9 & 3 & 6 & 4 & 3 \\
+Airfoil & 11 & 0.85 & 10 & 0.54 & 0 & 9/8 & 1 & 2 & 1 & 1 \\
+ & 22 & 0.84 & 10 & 0.40 & 0 & 10/10 & 2 & 2 & 1 & 1 \\
+ & 33 & 0.87 & 10 & 0.74 & 0 & 10/10 & 2 & 2 & 1 & 1 \\
+Appliances & 11 & -3.52 & 300 & 0.07 & 76 & 135/60 & 26 & 30 & 28 & 15 \\
+ & 22 & -2.41 & 300 & 0.08 & 73 & 115/42 & 17 & 25 & 20 & 16 \\
+ & 33 & -3.85 & 300 & 0.08 & 67 & 145/63 & 27 & 29 & 25 & 10 \\
+Bike & 11 & 0.72 & 55 & 0.39 & 0 & 9/5 & 4 & 5 & 5 & 3 \\
+ & 22 & 0.71 & 55 & 0.38 & 0 & 10/6 & 5 & 6 & 6 & 1 \\
+ & 33 & 0.72 & 55 & 0.38 & 0 & 10/7 & 6 & 7 & 7 & 3 \\
+% END real
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interactions in the neural classifier}
+
+Held-out ten-class accuracy was 98.3\%, 98.6\% and 98.1\% for the three fits. Of the same 96 sampled pairs, the ungated audit certified 9, 9 and 11 for the digit-eight probability. The distance gate admitted a median of about 78\% of proposals per pair in each fit and certified 5, 7 and 8 pairs. Mixed changes in predicted probability can arise from the output link as well as from the hidden layer. Pixel replacement can also distort a digit. The distance gate measures proximity to training images and gives no guarantee of a valid handwritten character. The remaining 1,920 pairs were outside the audit, so this experiment provides no estimate of full graph recall.
+
+\section{Discussion}\label{sec:discussion}
+
+The attribution matrix is useful for proposing feature relationships. When the background and evaluation distribution match a product law, its signed covariance has a precise functional meaning. With dependent inputs, an edge in the attribution graph can reflect additive covariation. Bootstrap stability only indicates how consistently such an edge is estimated under resampling. Direct queries make it possible to check whether a material mixed difference occurs under a specified policy and quantify the amount of admissible evidence.
+
+The choice of policy has particular consequences for correlated inputs. The nearest-neighbor gate used here is simple enough to reproduce, but it can admit impossible combinations and reject unseen valid ones. Small coverage can also make a reliable comparison impossible. Domain rules, joint constraints, or validated local samplers could supply more appropriate eligibility criteria. A gate of this kind generally changes the interaction estimand, so the unconditional product-law theory remains a reference for interpretation rather than a guarantee about gated queries.
+
+The confidence bounds describe Monte Carlo uncertainty conditional on the trained predictor, the thresholds, and the empirical query distribution or synthetic generator. They do not capture sampling uncertainty about a wider population, variability under retraining, or the validity of an intervention on the real process. The experiments cover exact synthetic games, boosted-tree regression and one neural image classifier. The larger classifier audit examined a sample of pairs and used image-level splits without writer-level holdout. The two limits most visible in the results are undetected rare interactions and missed edges after screening. In larger graphs, a single missed bridge can split a module even when edge recall appears high, and the number of candidates increases quadratically. A subsequent evaluation should measure graph recovery across larger and less modular problems with a fixed end-to-end compute budget. Group attributions, fairness audits and feature removal each require an additional estimand and their own evaluation.
+
+\section{Conclusion}
+
+Attribution covariance identifies the support of a functional interaction graph under a matched product law. An attribution graph alone can be ambiguous when the inputs are dependent. A held-out audit gives each certified edge an explicit interpretation in terms of the frequency of a material response under a declared query policy. The planted and real-model experiments show how screening costs, rare interactions and the availability of admissible probes determine which feature modules the audit can support.
+
+\section*{Statements and Declarations}
+\paragraph{Data availability.} The five datasets are available from the UCI Machine Learning Repository at the identifiers in the references. For the digits experiment we used the subset bundled with scikit-learn. Online Resource 1 supplies the synthetic generator, download checksums for the four regression archives, and per-run results.
+\paragraph{Code availability.} Online Resource 1 contains the implementation, package versions, and commands for reproducing the experiments, tables and figure.
+\paragraph{Funding.} This work received no funding.
+\paragraph{Competing interests.} The author declares no competing interests.
+\paragraph{Author contributions.} Ehsan Moradi conceived the Modules of Influence framework and directed the revision. The role of OpenAI Codex in the research and writing is described in Section~\ref{sec:assistance}.
+\paragraph{Supplementary information.} Online Resource 1 contains experiment code and results for all simulations and fitted-model audits, and the scripts that reproduce the tables and figure.
+
+\bibliography{references}
+\end{document}

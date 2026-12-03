@@ -98,8 +98,8 @@ def main():
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
+    calendar_experiment(args.cache).to_csv(args.out / "bike_blocks.csv", index=False)
     with threadpool_limits(limits=1):
-        calendar_experiment(args.cache).to_csv(args.out / "bike_blocks.csv", index=False)
         summary, edges = classifier_experiment()
         summary.to_csv(args.out / "digits.csv", index=False)
         edges.to_csv(args.out / "digits_edges.csv", index=False)
