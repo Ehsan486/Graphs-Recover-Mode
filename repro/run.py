@@ -19,6 +19,10 @@ from sklearn.metrics import adjusted_rand_score, average_precision_score, r2_sco
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.neighbors import NearestNeighbors
 from xgboost import DMatrix, XGBRegressor
+if __package__:
+    from .rare_prevalence import rare_pair_probabilities
+else:
+    from rare_prevalence import rare_pair_probabilities
 
 
 ALPHA = 0.05
@@ -74,6 +78,40 @@ def certify(delta, eligible, threshold, family_size):
     hits = np.sum(eligible & (np.abs(delta) > threshold), axis=1)
     draws = np.sum(eligible, axis=1)
     return hits, draws, lower_bound(hits, draws, family_size) > P_MIN
+
+
+def uniform_certifications(delta, eligible, threshold, budget, order):
+    """Use a fixed prefix of each pair's iid proposals, independently of its outcomes."""
+    pairs, full_draws = delta.shape
+    base, extra = divmod(budget, pairs)
+    counts = np.full(pairs, base)
+    counts[order[:extra]] += 1
+    scheduled = np.arange(full_draws) < counts[:, None]
+    return certify(delta, eligible & scheduled, threshold, pairs)[2]
+
+
+def uniform_budget_audits(delta, eligible, threshold, reference, seed, pilot_draws, **setting):
+    """Distribute the nominal allowance or the pilot's actual spend over all pairs."""
+    pairs, full_draws = delta.shape
+    # Assign leftover draws without looking at predictions, admissions, or reference labels.
+    order = np.random.default_rng(38000 + seed).permutation(pairs)
+    rows = []
+    for fraction in FRACTIONS:
+        allotments = ceil(fraction * pairs)
+        pilot_cost = pilot_draws * pairs
+        candidates = allotments - ceil(pilot_cost / full_draws)
+        budgets = {"nominal": allotments * full_draws}
+        if candidates >= 0:
+            budgets["pilot_spend"] = pilot_cost + candidates * full_draws
+        for basis, budget in budgets.items():
+            base, extra = divmod(budget, pairs)
+            certified = uniform_certifications(delta, eligible, threshold, budget, order)
+            rows.append(dict(**setting, seed=seed, fraction=fraction, budget_basis=basis, pairs=pairs,
+                             budget_rectangles=budget, min_draws=base, extra_pairs=extra,
+                             threshold=threshold, reference=int(reference.sum()),
+                             certified=int(certified.sum()), matched=int((certified & reference).sum()),
+                             outside_reference=int((certified & ~reference).sum())))
+    return rows
 
 
 def partition(d, pairs, mask):
@@ -139,7 +177,50 @@ def pair_f1(truth, labels, pairs):
     return float(2 * (pred & actual).sum() / total) if total else 1.0
 
 
-def simulate(repeats):
+def shared_corner_scores(predict, x, pairs, seed):
+    """Eight shared-anchor finite-difference sweeps using distinct corners per sweep."""
+    rng = np.random.default_rng(78000 + seed)
+    d = x.shape[1]
+    i, j = pairs.T
+    index = np.arange(len(pairs))
+    score = np.zeros(len(pairs))
+    for base in x[rng.choice(len(x), 8, replace=False)]:
+        other = rng.normal(size=d)
+        singles = np.tile(base, (d, 1))
+        singles[np.arange(d), np.arange(d)] = other
+        doubles = np.tile(base, (len(pairs), 1))
+        doubles[index, i], doubles[index, j] = other[i], other[j]
+        values = predict(np.vstack((base, singles, doubles)))
+        one = values[1:1+d]
+        score += np.abs(values[1+d:] - one[i] - one[j] + values[0])
+    return score / 8, 8 * (1 + d + len(pairs))
+
+
+def compare_rankings(predict, x, phi, pairs, delta, threshold, scores, ties, structural, seed):
+    total_calls = 4 * 22216
+    signed = np.cov(phi, rowvar=False)[tuple(pairs.T)]
+    shared, shared_cost = shared_corner_scores(predict, x, pairs, seed)
+    rankings = [("pilot_23", scores["query_pilot"], 23, 4*24*len(pairs)),
+                ("pilot_46", scores["query_pilot"], 46, 4*24*len(pairs)),
+                ("shared_corners", shared, 46, shared_cost),
+                ("signed_covariance", signed, 44, 0), ("absolute_covariance", np.abs(signed), 44, 0)]
+    rows = []
+    for method, score, count, ranking_calls in rankings:
+        selected = np.lexsort((ties, -score))[:count]
+        base, extra = divmod((total_calls - ranking_calls) // 4, count)
+        lengths = base + (np.arange(count) < extra)
+        assert lengths.max() <= delta.shape[1] and 4 * lengths.sum() + ranking_calls == total_calls
+        scheduled = np.arange(delta.shape[1]) < lengths[:, None]
+        _, _, certified = certify(delta[selected], scheduled, threshold, len(pairs))
+        rows.append(dict(method=method, selected=count, min_depth=base, extra_draws=extra,
+                         ranking_calls=ranking_calls, total_calls=total_calls,
+                         ap=average_precision_score(structural, score), shortlisted=int(structural[selected].sum()),
+                         matched=int((structural[selected] & certified).sum()),
+                         spurious=int((~structural[selected] & certified).sum())))
+    return rows
+
+
+def simulate(repeats, allocation_rows=None, rare_rows=None, ranking_rows=None, module_rows=None):
     d, m, pilot_draws = 30, 512, 24
     pairs = np.array(list(combinations(range(d), 2)))
     rows, screens = [], []
@@ -202,12 +283,23 @@ def simulate(repeats):
                             corners.append(predict(corner))
                         assert np.allclose(delta[idx, :16], corners[0]-corners[1]-corners[2]+corners[3])
                 threshold = .1 * phi.sum(axis=1).std(ddof=1)
+                if design == "rare" and rare_rows is not None:
+                    rare_rows.extend(rare_pair_probabilities(terms, amplitudes, block, rho, threshold, seed))
                 _, _, verified = certify(delta[:, pilot_draws:], True, threshold, len(pairs))
+                if allocation_rows is not None:
+                    allocation_rows.extend(uniform_budget_audits(
+                        delta[:, pilot_draws:], True, threshold, structural, seed, pilot_draws,
+                        study="synthetic", dataset=design, rho=rho, policy="ungated"))
                 scores = candidate_scores(x, phi, pairs, rng, np.abs(effects).mean(axis=0))
                 scores["query_pilot"] = (np.abs(delta[:, :pilot_draws]) > threshold).mean(axis=1)
                 truth = partition(d, pairs, structural)
                 full = partition(d, pairs, verified)
                 original = moi_partition(d, pairs, scores["cosine"])
+                if module_rows is not None:
+                    i, j = pairs.T
+                    module_rows.append(dict(design=design, rho=rho, seed=seed,
+                        false_coassignments=int(((original[i] == original[j]) & (truth[i] != truth[j])).sum()),
+                        largest_module=int(np.bincount(original).max())))
                 rows.append(dict(design=design, rho=rho, seed=seed, n_true=int(structural.sum()),
                                  n_verified=int(verified.sum()), false_edges=int((verified & ~structural).sum()),
                                  full_ari=adjusted_rand_score(truth, full), moi_ari=adjusted_rand_score(truth, original),
@@ -218,6 +310,10 @@ def simulate(repeats):
                 scores["coalition"] = coalition_screen(predict, x, lambda size: coalition_rng.normal(size=(size, d)),
                                                        pairs, coalition_rng, 4 * pilot_draws * len(pairs))
                 tie_breaker = rng.random(len(pairs))
+                if ranking_rows is not None:
+                    for row in compare_rankings(predict, x, phi, pairs, delta[:, pilot_draws:], threshold,
+                                                scores, tie_breaker, structural, seed):
+                        ranking_rows.append(dict(design=design, rho=rho, seed=seed, **row))
                 for name, score in scores.items():
                     ap = average_precision_score(structural, score)
                     for fraction in FRACTIONS:
@@ -314,7 +410,7 @@ def fit_booster(x, y, seed):
     return model.fit(x, y)
 
 
-def real_data(cache, draws):
+def real_data(cache, draws, allocation_rows=None, independent_rows=None):
     pilot_draws = 48
     summaries, edges, screens = [], [], []
     for name in DATA:
@@ -385,12 +481,46 @@ def real_data(cache, draws):
                                       certified=bool(verified[k])))
                 if policy == "calendar":
                     continue
+                if allocation_rows is not None:
+                    allocation_rows.extend(uniform_budget_audits(
+                        delta, passed, .10 * sd, verified, seed, pilot_draws,
+                        study="regression", dataset=name, rho=np.nan, policy=policy))
                 for screen, score in scores.items():
                     for fraction in FRACTIONS:
                         pilot_cost = ceil(pilot_draws * len(pairs) / draws) if screen in ("query_pilot", "coalition") else 0
                         if ceil(fraction * len(pairs)) < pilot_cost:
                             continue
                         chosen = select(score, fraction, tie_breaker, pilot_cost)
+                        if independent_rows is not None and policy == "gated" and screen == "query_pilot" and fraction == .2:
+                            independent_rng = np.random.default_rng(49000 + seed)
+                            fresh_delta, fresh_admit, _, _, _ = audit_model(
+                                model.predict, x[train], x[discovery], x[audit], pairs, independent_rng, draws)
+                            fresh = certify(fresh_delta, fresh_admit, .1 * sd, len(pairs))[2]
+                            spent = pilot_draws * len(pairs) + int(chosen.sum()) * draws
+                            order = np.random.default_rng(38000 + seed).permutation(len(pairs))
+                            uniform = uniform_certifications(delta, passed, .1 * sd, spent, order)
+                            # Reallocate the same confirmation budget to twice as many finalists.
+                            count = int(chosen.sum())
+                            ranking = np.lexsort((tie_breaker, -score))
+                            finalists = ranking[:2 * count]
+                            broad = np.zeros(len(pairs), dtype=bool)
+                            broad_depth, remainder = divmod(count * draws, max(1, len(finalists)))
+                            depths = broad_depth + (np.arange(len(finalists)) < remainder)
+                            scheduled = np.arange(draws) < depths[:, None]
+                            broad[finalists] = certify(delta[finalists], passed[finalists] & scheduled,
+                                                      .1 * sd, len(pairs))[2]
+                            pilot_spend = pilot_draws * len(pairs)
+                            for method, decisions, discovery_spend, tested in (
+                                    ("full", verified, 0, len(pairs)), ("pilot", verified & chosen, pilot_spend, count),
+                                    ("uniform", uniform, 0, len(pairs)), ("pilot_broad", broad, pilot_spend, len(finalists))):
+                                budget = len(pairs) * draws if method == "full" else spent
+                                depth, extra = divmod(budget - discovery_spend, max(tested, 1))
+                                independent_rows.append(dict(
+                                    dataset=name, seed=seed, method=method, draws_per_reference_pair=draws,
+                                    method_rectangles=budget,
+                                    reference=int(fresh.sum()), certified=int(decisions.sum()),
+                                    matched=int((decisions & fresh).sum()), outside_reference=int((decisions & ~fresh).sum()),
+                                    screening_rectangles=discovery_spend, finalists=tested, min_depth=depth, extra_draws=extra))
                         screens.append(dict(dataset=name, seed=seed, policy=policy, screen=screen, fraction=fraction,
                                             n_screened=int(chosen.sum()), pilot_draws=pilot_draws if pilot_cost else 0,
                                             n_certified=int(verified.sum()),
@@ -427,13 +557,22 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     args.cache.mkdir(parents=True, exist_ok=True)
     verify_math()
-    synthetic, screen = simulate(args.repeats)
+    allocation_rows = []
+    rare_rows = []
+    ranking_rows, module_rows = [], []
+    synthetic, screen = simulate(args.repeats, allocation_rows, rare_rows, ranking_rows, module_rows)
+    pd.DataFrame(ranking_rows).to_csv(args.out / "ranking_sensitivity.csv", index=False)
+    pd.DataFrame(module_rows).to_csv(args.out / "module_sensitivity.csv", index=False)
+    pd.DataFrame(rare_rows).to_csv(args.out / "rare_prevalence.csv", index=False)
     synthetic.to_csv(args.out / "synthetic.csv", index=False)
     screen.to_csv(args.out / "synthetic_screen.csv", index=False)
     print("Synthetic evaluation complete", flush=True)
-    case, edges, subsets = real_data(args.cache, args.draws)
+    independent_rows = []
+    case, edges, subsets = real_data(args.cache, args.draws, allocation_rows, independent_rows)
     for name, data in (("real", case), ("real_edges", edges), ("real_screen", subsets)):
         data.to_csv(args.out / f"{name}.csv", index=False)
+    pd.DataFrame(allocation_rows).to_csv(args.out / "uniform_budget.csv", index=False)
+    pd.DataFrame(independent_rows).to_csv(args.out / "independent_reference.csv", index=False)
 
 
 if __name__ == "__main__":

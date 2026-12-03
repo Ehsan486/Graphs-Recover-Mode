@@ -1,0 +1,16 @@
+dataset,seed,pairs_audited,primary,conditional,unresolved
+Airfoil,11,10,8,8,0
+Airfoil,22,10,10,10,0
+Airfoil,33,10,10,10,0
+Appliances,11,300,60,65,0
+Appliances,22,300,42,49,0
+Appliances,33,300,63,70,0
+Bike,11,55,5,8,18
+Bike,22,55,6,6,18
+Bike,33,55,7,9,16
+Concrete,11,28,11,11,0
+Concrete,22,28,14,16,0
+Concrete,33,28,9,10,0
+Digits,11,96,5,7,22
+Digits,22,96,7,9,22
+Digits,33,96,8,11,16

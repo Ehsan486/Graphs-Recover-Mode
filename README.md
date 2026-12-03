@@ -1,8 +1,10 @@
 # When Do Attribution Graphs Recover Model Interactions?
 
+Online Resource 1, supplementary material for *Data Mining and Knowledge Discovery*.
+
 Code and results for *When Do Attribution Graphs Recover Model Interactions? A Held-Out Audit for Feature Modules*, by Ehsan Moradi, Department of Computer Science, University of Calgary (e.moradi@ucalgary.ca). The paper extends [Community Detection on Model Explanation Graphs for Explainable AI](https://arxiv.org/abs/2510.27655).
 
-The audit checks how often changing two inputs produces a material departure from additivity in a fixed predictor. Each pair has a one-sided confidence bound, corrected for the number of pairs, and a count of probes that met the stated input constraints. The simulations include known interactions and additive controls. The fitted-model studies use four public regression datasets and a 64-feature neural digit classifier.
+The audit checks how often changing two inputs produces a material departure from additivity in a fixed predictor. Each pair has a one-sided confidence bound, corrected for the number of pairs, and a count of probes that met the stated input constraints. The simulations include known interactions and additive controls. The fitted-model studies use four public regression datasets and a 64-feature neural digit classifier. A separate simulation varies admission and the known prevalence of a weak connecting edge around 2%. It compares five pilot allocations and uniform testing at a fixed cost. The revised results report bridge detection, recall across all qualifying edges and exact component recovery. They include a second regression pilot at the same cost and simultaneous bounds on the number of components in each full gated regression audit.
 
 ## Reproduce the results
 
@@ -28,4 +30,4 @@ pdflatex -interaction=nonstopmode -halt-on-error Manuscript.tex
 pdflatex -interaction=nonstopmode -halt-on-error Manuscript.tex
 ```
 
-Use `python repro/summarize.py --results repro/generated` to regenerate the three marked tables and the vector figure from a completed replay. The experiment design, thresholds, data citations and limitations are in [the manuscript source](Manuscript.tex). [The results guide](repro/README.md) describes the individual files and scripts.
+Use `python repro/summarize.py --tables-only` to refresh the seven LaTeX tables from the archive without generating figures. Pass `--results repro/generated` to use replay outputs. The experiment design, thresholds, data citations and limitations are in [the manuscript source](Manuscript.tex). [The results guide](repro/README.md) describes the individual files and scripts.
