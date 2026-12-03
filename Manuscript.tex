@@ -235,25 +235,6 @@ Random & $0.10\pm0.04$ & $0.10\pm0.04$ & $0.10\pm0.02$ & $0.10\pm0.02$ \\
 
 With every proposal admitted, the full audit certified a bridge of true prevalence 3\% in 1.27\% of repetitions and a 5\% bridge in 57.89\%, close to the exact binomial predictions of 1.32\% and 57.68\% (Table~\ref{tab:boundary}). At the equal budget, the 5\% bridge was certified in 496/4,096 runs by the 23-pair pilot, 303/4,096 by the 46-pair pilot, and 61/4,096 by uniform allocation. Across shortlist sizes 368, 184, 92, 46 and 23, bridge certification at that rate was 0.39\%, 1.07\%, 2.37\%, 7.40\% and 12.11\%. The paired advantage of the deeper pilot over uniform allocation was 10.62 percentage points (95\% Monte Carlo interval 9.52--11.72, using the 32 independent batch differences). Exact component recovery was 10.86\%, 7.08\% and 1.32\%, respectively. For the same gate at the null boundary, uniform allocation recovered the entire target partition in 90.80\% of runs. This sharp change reflects whether the bridge belongs to the target graph.
 
-At the same total cost the pilots favor different recovery objectives (Table~\ref{tab:pilotoutcomes}). Only 21.00\% of the 5\% bridges reached the deeper confirmation stage, compared with 35.13\% for the broader shortlist. Once selected, the deeper pilot certified the bridge in 57.67\% of runs. Using the 32 paired batch differences, its advantage over the broader pilot was 4.71 percentage points for bridge detection (95\% Monte Carlo interval 3.58 to 5.84) and 3.78 points for exact partition recovery (2.71 to 4.86). The broader pilot recovered slightly more edges overall. The deeper-minus-broader difference in mean recall across the five true edges was $-0.37$ points ($-0.66$ to $-0.09$). Even at full depth a 3\% bridge usually escaped certification, so missing the bridge gives little evidence that the two groups are separate.
-
-\begin{table}[tb]
-\caption{Recovery at equal cost for the ungated 5\% bridge and four strong edges. Each policy used 22,216 proposals per run. Selected is the percentage of runs testing the bridge. Given selection is its certification rate among those runs. Bridge, edge recall and exact partition use all 4,096 runs. All entries are percentages.}\label{tab:pilotoutcomes}
-\centering\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrrrr@{}}\toprule
-Policy & Selected & Given selection & Bridge & Edge recall & Exact partition\\\midrule
-% BEGIN pilotoutcomes
-$23\times512$ & 21.00 & 57.67 & 12.11 & 80.45 & 10.86 \\
-$46\times256$ & 35.13 & 21.06 & 7.40 & 80.83 & 7.08 \\
-Uniform & 100.00 & 1.49 & 1.49 & 78.96 & 1.32 \\
-% END pilotoutcomes
-\bottomrule
-\end{tabular}
-\end{table}
-
-All 430 background pairs compete for pilot slots at exactly the null boundary in the main experiment. We also calculated bridge detection when their prevalence was lower, keeping the same five qualifying edges, budget and tie rule. For each possible bridge hit count in discovery we averaged over its uniform tie rank and the independent binomial counts of competing pairs, then multiplied its selection probability by the independent confirmation power. At background rates of 2\%, 1\% and 0.5\%, the exact detection probabilities were 12.60\%, 21.82\% and 27.07\% for the deeper pilot and 7.61\%, 10.31\% and 13.91\% for the broader pilot. Crowding near the cutoff reduced both pilots' chances of testing the bridge.
-
 \begin{table}[tb]
 \caption{Percentage of repetitions certifying the focal bridge. Rates before and after admission are percentages. All primary methods use the family of 435 pairs. U allocates uniformly; P46 and P23 use the same discovery pilot and test 46 or 23 finalists. Full uses 222,720 proposals, compared with 22,216 for each alternative. Each row has 4,096 repetitions.}\label{tab:boundary}
 \centering\small
@@ -273,6 +254,25 @@ Tenth & 5.0 & 5.0 & 0.05 & 0.00 & 0.07 & 0.88 \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+At the same total cost the pilots favor different recovery objectives (Table~\ref{tab:pilotoutcomes}). Only 21.00\% of the 5\% bridges reached the deeper confirmation stage, compared with 35.13\% for the broader shortlist. Once selected, the deeper pilot certified the bridge in 57.67\% of runs. Using the 32 paired batch differences, its advantage over the broader pilot was 4.71 percentage points for bridge detection (95\% Monte Carlo interval 3.58 to 5.84) and 3.78 points for exact partition recovery (2.71 to 4.86). The broader pilot recovered slightly more edges overall. The deeper-minus-broader difference in mean recall across the five true edges was $-0.37$ points ($-0.66$ to $-0.09$). Even at full depth a 3\% bridge usually escaped certification, so missing the bridge gives little evidence that the two groups are separate.
+
+\begin{table}[tb]
+\caption{Recovery at equal cost for the ungated 5\% bridge and four strong edges. Each policy used 22,216 proposals per run. Selected is the percentage of runs testing the bridge. Given selection is its certification rate among those runs. Bridge, edge recall and exact partition use all 4,096 runs. All entries are percentages.}\label{tab:pilotoutcomes}
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Policy & Selected & Given selection & Bridge & Edge recall & Exact partition\\\midrule
+% BEGIN pilotoutcomes
+$23\times512$ & 21.00 & 57.67 & 12.11 & 80.45 & 10.86 \\
+$46\times256$ & 35.13 & 21.06 & 7.40 & 80.83 & 7.08 \\
+Uniform & 100.00 & 1.49 & 1.49 & 78.96 & 1.32 \\
+% END pilotoutcomes
+\bottomrule
+\end{tabular}
+\end{table}
+
+All 430 background pairs compete for pilot slots at exactly the null boundary in the main experiment. We also calculated bridge detection when their prevalence was lower, keeping the same five qualifying edges, budget and tie rule. For each possible bridge hit count in discovery we averaged over its uniform tie rank and the independent binomial counts of competing pairs, then multiplied its selection probability by the independent confirmation power. At background rates of 2\%, 1\% and 0.5\%, the exact detection probabilities were 12.60\%, 21.82\% and 27.07\% for the deeper pilot and 7.61\%, 10.31\% and 13.91\% for the broader pilot. Crowding near the cutoff reduced both pilots' chances of testing the bridge.
 
 Thinning admissions independently to one half reduced full-audit detection of a 5\% bridge to 20.97\%. Favoring active bridge contexts at the same admission fraction raised the conditional prevalence to 10\% and detection to 98.97\%. The admission fraction alone cannot distinguish a loss of power from a change in prevalence among admitted queries. Across the 16 cells and the primary policies, the largest observed fraction of graphs with any false certification was 132/4,096 (3.22\%). Applying one-sided exact binomial upper limits with tail probability $0.05/112$ to all 16 cells and seven primary policies gave a simultaneous 95\% upper bound of 4.24\% on their largest false-certification probability. Each graph had at least 430 pairs on the null boundary. These frequencies describe the specified simulation. The general guarantee follows from the fixed-family test. For the 23-pair pilot at 5\% ungated prevalence, using the independent shortlist's own family raised detection from 12.11\% to 18.24\% and the fraction of graphs containing a false certification from 0.15\% to 3.56\%.
 
@@ -318,7 +318,7 @@ Bike & 11 & 0.72 & 55 & 0.39 & 0 & 9/5 & 4 & 5 & 5 & 3 \\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:modulebounds} shows how far the full gated regression audits resolve the partition. For Airfoil the edges established above the cutoff already connected all five features in every fit. For Appliances, 242, 259 and 243 of 300 pairs remained unresolved, and no pair was established below the cutoff. A single connected group was compatible with all three fits. For Bike, even the graph containing every unresolved pair had three components in each fit. These bounds concern the fitted predictor and its empirical query law, with simultaneous coverage within each fit.
+Table~\ref{tab:modulebounds} shows how far the full gated regression audits resolve the partition. For Airfoil the edges established above the cutoff already connected all five features in every fit. For Appliances, 242, 259 and 243 of 300 pairs remained unresolved, and no pair was established below the cutoff. A single connected group was compatible with all three fits. For Bike, even the graph containing every unresolved pair had three components in each fit. The isolated features were year, which was constant throughout the audit window, and holiday, for which at most one admitted probe per pair and fit changed both features. These bounds concern the fitted predictor and its empirical query law, with simultaneous coverage within each fit.
 
 \begin{table}[tb]
 \caption{Uncertainty about components of the gated prevalence graph at the primary effect threshold. Triples follow seeds 11, 22 and 33. Unresolved counts pairs whose two-sided interval includes 2\% or whose admitted count is zero. Min.\ and Max.\ bound the number of population components at 95\% simultaneous coverage within each fit.}\label{tab:modulebounds}
