@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+repro/cache/
+repro/generated/
+*.aux
+*.blg
+*.log
+*.out
+*.synctex.gz
+Manuscript.pdf
+Manuscript.bbl
