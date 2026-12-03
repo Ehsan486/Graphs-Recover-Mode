@@ -28,7 +28,8 @@ def write_rows(name, rows):
     revised, count = re.subn(pattern, lambda m: m[1] + block + "\n" + m[2], original, flags=re.DOTALL)
     if count != 1:
         raise ValueError(f"Expected one marked table for {name}")
-    manuscript.write_text(revised, encoding="utf-8")
+    if revised != original:
+        manuscript.write_text(revised, encoding="utf-8", newline="\n")
 
 
 def main():
